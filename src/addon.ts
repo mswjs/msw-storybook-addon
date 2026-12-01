@@ -28,7 +28,7 @@ export const defaultSetup: SetupFunction = async () => {
   return worker
 }
 
-let mswInstance: MswApi | undefined
+let mswInstancePromise: Promise<MswApi> | undefined
 
 export function createPreviewAnnotations(
   setup: SetupFunction = defaultSetup,
@@ -43,11 +43,9 @@ export function createPreviewAnnotations(
         return
       }
 
-      if (mswInstance == null) {
-        mswInstance = await setup()
-      }
-
-      context.msw = mswInstance
+      // Docs pages run several stories' `beforeEach` at once, so share the
+      // pending setup rather than starting a worker for each of them.
+      context.msw = await (mswInstancePromise ??= Promise.resolve(setup()))
 
       return () => {
         context.msw?.resetHandlers()
