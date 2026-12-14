@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { transformMain } from '../src/transforms/main'
+import { transformMain } from '../../src/transforms/babel/main'
 import { dedent } from 'ts-dedent'
 
 describe('transformMain', () => {
@@ -137,5 +137,51 @@ describe('transformMain', () => {
       }
     `
     expect(transformMain(src)).toBeNull()
+  })
+
+  it('returns null when addons is a method', () => {
+    const src = dedent`
+      export default {
+        addons() {
+          return ['@storybook/addon-docs']
+        },
+      }
+    `
+    expect(transformMain(src)).toBeNull()
+  })
+
+  it('carries the addons of a spread config forward', () => {
+    const src = dedent`
+      import { shared } from './shared'
+      export default { ...shared, framework: '@storybook/react-vite' }
+    `
+    expect(transformMain(src)).toMatchInlineSnapshot(`
+      "import { shared } from './shared'
+      export default {
+        ...shared,
+        framework: '@storybook/react-vite',
+        addons: [...(shared.addons ?? []), 'msw-storybook-addon']
+      };"
+    `)
+  })
+
+  it('reports a config that is not an object', () => {
+    expect(() => transformMain(`export default makeConfig()`)).toThrow(
+      /add it yourself/
+    )
+  })
+
+  it('returns null for a config of named exports', () => {
+    expect(transformMain(`export const addons = ['a']`)).toBeNull()
+  })
+
+  it('reports a spread that could hold addons', () => {
+    for (const src of [
+      `export default { ...a, ...b, framework: 'x' }`,
+      `export default { ...getShared(), framework: 'x' }`,
+      `export default { addons: ['a'], ...shared }`
+    ]) {
+      expect(() => transformMain(src)).toThrow(/add it yourself/)
+    }
   })
 })

@@ -59,11 +59,21 @@ jobs:
       - name: Test (Types)
         run: pnpm test:ts
 
+      - name: Test (Codemod)
+        run: pnpm test:codemod
+
       - name: Test (Stories)
         run: pnpm test:stories
 
       - name: Test (Play functions)
         run: pnpm test:play
+
+      # The codemod has a second set of transforms for Storybook 9 and 10.
+      # Their tests only run on those versions, so this step goes last.
+      - name: Test (Codemod on Storybook 10)
+        run: |
+          pnpm add -D storybook@^10
+          pnpm test:codemod
 
   release:
     if: ${{ github.ref == 'refs/heads/main' }}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { transformPreview } from '../src/transforms/preview'
+import { transformPreview } from '../../src/transforms/estree/preview'
 import { dedent } from 'ts-dedent'
 
 describe('transformPreview — CSF 3.0', () => {
@@ -38,8 +38,7 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
-
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
       const preview = {
         loaders: [mswLoader()],
         parameters: { actions: { argTypesRegex: '^on[A-Z].*' } },
@@ -57,7 +56,7 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
       export default { loaders: [mswLoader()] }"
     `)
   })
@@ -72,8 +71,8 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
-      import { otherLoader } from 'somewhere'
+      "import { otherLoader } from 'somewhere'
+      import { mswLoader } from 'msw-storybook-addon/csf3'
       export default { loaders: [mswLoader(), otherLoader] }"
     `)
   })
@@ -89,13 +88,12 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { mswLoader } from "msw-storybook-addon/csf3";
-
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      import { setupWorker } from 'msw/browser'
       export default { loaders: [mswLoader(async () => {
-        const worker = setupWorker();
-        await worker.start({ onUnhandledRequest: 'bypass' });
-        return worker;
+        const worker = setupWorker()
+        await worker.start({ onUnhandledRequest: 'bypass' })
+        return worker
       })] }"
     `)
   })
@@ -116,21 +114,19 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { mswLoader } from "msw-storybook-addon/csf3";
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      import { setupWorker } from 'msw/browser'
       const ignoredPattern = /\\.(png|svg)$/i
       export default { loaders: [mswLoader(async () => {
-        const worker = setupWorker();
-
+        const worker = setupWorker()
         await worker.start({
           quiet: true,
           onUnhandledRequest: ({ url }, print) => {
             if (ignoredPattern.test(url)) return
             print.warning()
           },
-        });
-
-        return worker;
+        })
+        return worker
       })] }"
     `)
   })
@@ -149,14 +145,14 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { http, HttpResponse } from 'msw'
-      import { mswLoader } from "msw-storybook-addon/csf3";
+      "import { http, HttpResponse } from 'msw'
+      import { mswLoader } from 'msw-storybook-addon/csf3'
+      import { setupWorker } from 'msw/browser'
 
       export default { loaders: [mswLoader(async () => {
-        const worker = setupWorker(http.get('/user', () => HttpResponse.json({ name: 'John' })));
-        await worker.start({ quiet: true });
-        return worker;
+        const worker = setupWorker(http.get('/user', () => HttpResponse.json({ name: 'John' })))
+        await worker.start({ quiet: true })
+        return worker
       })] }"
     `)
   })
@@ -173,14 +169,14 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { mswLoader } from "msw-storybook-addon/csf3";
-      import { sharedHandlers } from './handlers'
+      "import { sharedHandlers } from './handlers'
+      import { mswLoader } from 'msw-storybook-addon/csf3'
+      import { setupWorker } from 'msw/browser'
 
       export default { loaders: [mswLoader(async () => {
-        const worker = setupWorker(...sharedHandlers);
-        await worker.start({ quiet: true });
-        return worker;
+        const worker = setupWorker(...sharedHandlers)
+        await worker.start({ quiet: true })
+        return worker
       })] }"
     `)
   })
@@ -194,12 +190,12 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { mswLoader } from "msw-storybook-addon/csf3";
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      import { setupWorker } from 'msw/browser'
       export default { loaders: [mswLoader(async () => {
-        const worker = setupWorker();
-        await worker.start({ onUnhandledRequest: 'bypass' });
-        return worker;
+        const worker = setupWorker()
+        await worker.start({ onUnhandledRequest: 'bypass' })
+        return worker
       })] }"
     `)
   })
@@ -214,12 +210,35 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
-      import { withTheme } from './theme'
+      "import { withTheme } from './theme'
+      import { mswLoader } from 'msw-storybook-addon/csf3'
+      export default { decorators: [withTheme], loaders: [mswLoader()] }"
+    `)
+  })
+
+  it('removes every mswDecorator from decorators', () => {
+    const src = dedent`
+      import { mswDecorator } from 'msw-storybook-addon'
+
       export default {
+        decorators: [
+          mswDecorator,
+          withTheme,
+          // msw again
+          mswDecorator,
+          withRouter,
+        ],
+      }
+    `
+    expect(transformPreview(src).code).toMatchInlineSnapshot(`
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      export default {
+        decorators: [
+          withTheme,
+          withRouter,
+        ],
         loaders: [mswLoader()],
-        decorators: [withTheme]
-      };"
+      }"
     `)
   })
 
@@ -232,13 +251,15 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { mswLoader } from "msw-storybook-addon/csf3";
-      export default { loaders: [mswLoader(async () => {
-        const worker = setupWorker();
-        await worker.start({ onUnhandledRequest: 'bypass' });
-        return worker;
-      })] }"
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      import { setupWorker } from 'msw/browser'
+      export default {
+        loaders: [mswLoader(async () => {
+          const worker = setupWorker()
+          await worker.start({ onUnhandledRequest: 'bypass' })
+          return worker
+        })]
+      }"
     `)
   })
 
@@ -251,11 +272,8 @@ describe('transformPreview — CSF 3.0', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
-      export default {
-        loaders: [mswLoader()],
-        parameters: {}
-      };"
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      export default { parameters: {}, loaders: [mswLoader()] }"
     `)
   })
 
@@ -274,7 +292,7 @@ describe('transformPreview — CSF 3.0', () => {
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
       "import type { Preview } from '@storybook/react-vite'
-      import { mswLoader } from "msw-storybook-addon/csf3";
+      import { mswLoader } from 'msw-storybook-addon/csf3'
 
       export default {
         loaders: [mswLoader()],
@@ -295,6 +313,80 @@ describe('transformPreview — CSF 3.0', () => {
     expect(result.warnings[0]).toContain('cannot rewrite')
   })
 
+  it('skips and warns when the config binding is used elsewhere', () => {
+    const src = dedent`
+      import { mswLoader } from 'msw-storybook-addon'
+      const preview = { loaders: [mswLoader] }
+      export default preview
+      console.log(preview)
+    `
+    const result = transformPreview(src)
+    expect(result.code).toBeNull()
+    expect(result.warnings).toEqual([
+      'Could not edit the preview config (Cannot mutate a shared or reassigned config binding); you will need to migrate this file yourself.'
+    ])
+  })
+
+  it('leaves a migrated preview alone when its config binding is used elsewhere', () => {
+    const src = dedent`
+      import { mswLoader } from 'msw-storybook-addon/csf3'
+      const preview = { loaders: [mswLoader()] }
+      export default preview
+      console.log(preview)
+    `
+    expect(transformPreview(src)).toEqual({
+      code: null,
+      warnings: [],
+      csfNext: false
+    })
+  })
+
+  it('skips and warns when the config is wrapped in a call', () => {
+    const src = dedent`
+      import { mswLoader } from 'msw-storybook-addon'
+      export default withX({ loaders: [mswLoader] })
+    `
+    const result = transformPreview(src)
+    expect(result.code).toBeNull()
+    expect(result.warnings).toMatchInlineSnapshot(`
+      [
+        "Could not edit the preview config (Cannot mutate an arbitrary config factory call); you will need to migrate this file yourself.",
+      ]
+    `)
+  })
+
+  it('names the field csf-tools refused to edit', () => {
+    const src = dedent`
+      import { mswLoader } from 'msw-storybook-addon'
+      export default { loaders: [mswLoader], loaders: [other] }
+    `
+    const result = transformPreview(src)
+    expect(result.code).toBeNull()
+    expect(result.warnings).toMatchInlineSnapshot(`
+      [
+        "Could not edit \`loaders[0]\` (Cannot mutate loaders[0] because the target contains duplicate field); you will need to migrate this file yourself.",
+      ]
+    `)
+  })
+
+  it('skips and warns when loaders is a method', () => {
+    const src = dedent`
+      import { mswLoader } from 'msw-storybook-addon'
+      export default {
+        loaders() {
+          return [mswLoader]
+        },
+      }
+    `
+    const result = transformPreview(src)
+    expect(result.code).toBeNull()
+    expect(result.warnings).toMatchInlineSnapshot(`
+      [
+        "\`loaders\` is not an array literal; you will need to add \`mswLoader()\` to it yourself.",
+      ]
+    `)
+  })
+
   it('skips and warns when initialize is called conditionally', () => {
     const src = dedent`
       import { initialize, mswLoader } from 'msw-storybook-addon'
@@ -307,6 +399,22 @@ describe('transformPreview — CSF 3.0', () => {
     expect(result.code).toBeNull()
     expect(result.warnings).toHaveLength(1)
     expect(result.warnings[0]).toContain('cannot rewrite')
+  })
+
+  it('migrates initialize when a nested scope declares its own initialize', () => {
+    const src = dedent`
+      import { initialize, mswLoader } from 'msw-storybook-addon'
+      initialize()
+      const run = (initialize) => initialize()
+      export default { loaders: [mswLoader] }
+    `
+    const result = transformPreview(src)
+    expect(result.warnings).toEqual([])
+    expect(result.code).toMatchInlineSnapshot(`
+      "import { mswLoader } from 'msw-storybook-addon/csf3'
+      const run = (initialize) => initialize()
+      export default { loaders: [mswLoader()] }"
+    `)
   })
 
   it('skips and warns on multiple initialize calls', () => {
@@ -344,6 +452,108 @@ describe('transformPreview — CSF 3.0', () => {
     expect(result.code).toBeNull()
     expect(result.warnings).toHaveLength(1)
     expect(result.warnings[0]).toContain('setup function')
+  })
+})
+
+describe('transformPreview — a config it leaves alone', () => {
+  it('warns instead of dropping initialize when loaders is not an array', () => {
+    const src = dedent`
+      import { initialize } from 'msw-storybook-addon'
+      import { sharedLoaders } from './loaders'
+      initialize({ quiet: true })
+      export default { loaders: sharedLoaders }
+    `
+    const result = transformPreview(src)
+    expect(result.code).toBeNull()
+    expect(result.warnings).toMatchInlineSnapshot(`
+      [
+        "\`loaders\` is not an array literal; you will need to add \`mswLoader()\` to it yourself.",
+      ]
+    `)
+  })
+
+  const spreadWarning =
+    'The preview config has a spread, which could hold any of its fields; you will need to migrate this file yourself.'
+
+  it.each([
+    [
+      'before the field',
+      dedent`
+        import { initialize, mswDecorator } from 'msw-storybook-addon'
+        import base from './base'
+        initialize()
+        export default { ...base, decorators: [mswDecorator] }
+      `
+    ],
+    [
+      'after the field',
+      dedent`
+        import { mswDecorator } from 'msw-storybook-addon'
+        export default { decorators: [mswDecorator, withTheme], ...base }
+      `
+    ],
+    [
+      'and no loaders of its own',
+      dedent`
+        import { initialize } from 'msw-storybook-addon'
+        import base from './base'
+        initialize()
+        export default { ...base }
+      `
+    ],
+    [
+      'in definePreview',
+      dedent`
+        import { definePreview } from '@storybook/react-vite'
+        import { mswLoader } from 'msw-storybook-addon/csf3'
+        import base from './base'
+        export default definePreview({ ...base, loaders: [mswLoader] })
+      `
+    ]
+  ])('leaves a preview with a spread %s', (_, src) => {
+    expect(transformPreview(src)).toMatchObject({
+      code: null,
+      warnings: [spreadWarning]
+    })
+  })
+
+  it('leaves parameters.msw next to a spread', () => {
+    const src = dedent`
+      import { http, HttpResponse } from 'msw'
+      import shared from './shared'
+      export default {
+        ...shared,
+        parameters: { msw: [http.get('/user', () => HttpResponse.json({}))] },
+      }
+    `
+    expect(transformPreview(src, { migrateParameters: true })).toMatchObject({
+      code: null,
+      warnings: [spreadWarning]
+    })
+  })
+
+  it('says nothing about a migrated preview with a spread', () => {
+    const src = dedent`
+      import { mswLoader } from 'msw-storybook-addon/csf3'
+      export default { ...base, loaders: [mswLoader()] }
+    `
+    expect(transformPreview(src)).toEqual({
+      code: null,
+      warnings: [],
+      csfNext: false
+    })
+  })
+
+  it('leaves a preview with a spread, whatever else it would warn about', () => {
+    const src = dedent`
+      import { initialize } from 'msw-storybook-addon'
+      initialize(...args)
+      export default { ...base }
+    `
+    expect(transformPreview(src)).toMatchObject({
+      code: null,
+      warnings: [spreadWarning]
+    })
   })
 })
 
@@ -385,11 +595,10 @@ describe('transformPreview — parameters opt-in', () => {
 
       export default {
         loaders: [mswLoader()],
-
-        beforeEach({ msw }) {
+        beforeEach: ({ msw }) => {
           msw.use(http.get('/user', () => HttpResponse.json({})))
-        }
-      };"
+        },
+      }"
     `)
   })
 
@@ -415,21 +624,53 @@ describe('transformPreview — parameters opt-in', () => {
     const result = transformPreview(src, { migrateParameters: true })
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
-      import { http, HttpResponse } from 'msw'
+      "import { http, HttpResponse } from 'msw'
+      import { mswLoader } from 'msw-storybook-addon/csf3'
 
       export default {
         loaders: [mswLoader()],
-
-        beforeEach({ msw }) {
+        parameters: {
+          layout: 'centered',
+        },
+        beforeEach: ({ msw }) => {
           msw.use(http.get('/user', () => HttpResponse.json({})))
         },
-
-        parameters: {
-          layout: 'centered'
-        }
-      };"
+      }"
     `)
+  })
+
+  it('migrates parameters.msw after a spread in parameters', () => {
+    const src = dedent`
+      import { shared } from './shared'
+      export default {
+        parameters: { ...shared, msw: [handler] },
+      }
+    `
+    const result = transformPreview(src, { migrateParameters: true })
+    expect(result.warnings).toEqual([])
+    expect(result.code).toMatchInlineSnapshot(`
+      "import { shared } from './shared'
+      export default {
+        parameters: { ...shared },
+        beforeEach: ({ msw }) => {
+          msw.use(handler)
+        },
+      }"
+    `)
+  })
+
+  it('warns when a spread after parameters.msw could shadow it', () => {
+    const src = dedent`
+      import { shared } from './shared'
+      export default {
+        parameters: { msw: [handler], ...shared },
+      }
+    `
+    const result = transformPreview(src, { migrateParameters: true })
+    expect(result.code).toBeNull()
+    expect(result.warnings).toEqual([
+      'Preview-level `parameters.msw` has a shape the codemod does not recognize; you will need to migrate it to `beforeEach({ msw })` yourself.'
+    ])
   })
 
   it('warns on unrecognised parameters.msw shapes but still migrates the wiring', () => {
@@ -450,8 +691,8 @@ describe('transformPreview — parameters opt-in', () => {
     expect(result.warnings).toHaveLength(1)
     expect(result.warnings[0]).toContain('not recognize')
     expect(result.code).toMatchInlineSnapshot(`
-      "import { mswLoader } from "msw-storybook-addon/csf3";
-      import { getHandlers } from './handlers'
+      "import { getHandlers } from './handlers'
+      import { mswLoader } from 'msw-storybook-addon/csf3'
 
       export default {
         loaders: [mswLoader()],
@@ -476,7 +717,7 @@ describe('transformPreview — parameters opt-in', () => {
     expect(result.code).toMatchInlineSnapshot(`
       "export default {
         parameters: {
-          layout: 'centered'
+          layout: 'centered',
         },
       }"
     `)
@@ -501,6 +742,27 @@ describe('transformPreview — parameters opt-in', () => {
 })
 
 describe('transformPreview — CSF Next (definePreview)', () => {
+  it('folds initialize options into a bare addonMsw entry', () => {
+    const src = dedent`
+      import { definePreview } from '@storybook/react-vite'
+      import addonMsw, { initialize } from 'msw-storybook-addon'
+      initialize({ quiet: true })
+      export default definePreview({ addons: [addonMsw] })
+    `
+    const result = transformPreview(src)
+    expect(result.warnings).toEqual([])
+    expect(result.code).toMatchInlineSnapshot(`
+      "import { definePreview } from '@storybook/react-vite'
+      import addonMsw from 'msw-storybook-addon'
+      import { setupWorker } from 'msw/browser'
+      export default definePreview({ addons: [addonMsw(async () => {
+        const worker = setupWorker()
+        await worker.start({ quiet: true })
+        return worker
+      })] })"
+    `)
+  })
+
   it('leaves a definePreview file with no msw wiring untouched', () => {
     const src = dedent`
       import { definePreview } from '@storybook/react-vite'
@@ -546,7 +808,7 @@ describe('transformPreview — CSF Next (definePreview)', () => {
       import addonMsw from 'msw-storybook-addon'
 
       export default definePreview({
-        addons: [addonMsw()]
+        addons: [addonMsw()],
       })"
     `)
   })
@@ -581,9 +843,9 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import addonMsw from "msw-storybook-addon";
-      import { definePreview } from '@storybook/react-vite'
+      "import { definePreview } from '@storybook/react-vite'
       import { setupWorker } from 'msw/browser'
+      import addonMsw from 'msw-storybook-addon'
 
       export default definePreview({
         addons: [addonMsw(async () => {
@@ -611,11 +873,11 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import addonMsw from "msw-storybook-addon";
-      import { definePreview } from '@storybook/react-vite'
+      "import { definePreview } from '@storybook/react-vite'
+      import addonMsw from 'msw-storybook-addon'
 
       export default definePreview({
-        addons: [addonMsw()]
+        addons: [addonMsw()],
       })"
     `)
   })
@@ -632,8 +894,8 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import addonMsw from "msw-storybook-addon";
-      import { definePreview } from '@storybook/react-vite'
+      "import { definePreview } from '@storybook/react-vite'
+      import addonMsw from 'msw-storybook-addon'
 
       export default definePreview({
         addons: [addonMsw()],
@@ -660,16 +922,16 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import addonMsw from "msw-storybook-addon";
-      import { definePreview } from '@storybook/react-vite'
+      "import { definePreview } from '@storybook/react-vite'
       import { setupWorker } from 'msw/browser'
+      import addonMsw from 'msw-storybook-addon'
 
       export default definePreview({
         addons: [addonMsw(async () => {
           const worker = setupWorker()
           await worker.start({ quiet: true })
           return worker
-        })]
+        })],
       })"
     `)
   })
@@ -709,7 +971,7 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
       "import { definePreview } from '@storybook/react-vite'
-      import addonMsw from 'msw-storybook-addon';
+      import addonMsw from 'msw-storybook-addon'
 
       const preview = definePreview({
         addons: [addonMsw()],
@@ -734,17 +996,17 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     const result = transformPreview(src)
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
-      "import { setupWorker } from "msw/browser";
-      import { definePreview } from '@storybook/react-vite'
-      import addonMsw from 'msw-storybook-addon';
+      "import { definePreview } from '@storybook/react-vite'
+      import addonMsw from 'msw-storybook-addon'
+      import { setupWorker } from 'msw/browser'
 
       export default definePreview({
-        addons: [addonMsw(async () => {
-          const worker = setupWorker();
-          await worker.start({ onUnhandledRequest: 'bypass' });
-          return worker;
-        })],
         parameters: {},
+        addons: [addonMsw(async () => {
+          const worker = setupWorker()
+          await worker.start({ onUnhandledRequest: 'bypass' })
+          return worker
+        })],
       })"
     `)
   })
@@ -764,11 +1026,11 @@ describe('transformPreview — CSF Next (definePreview)', () => {
     expect(result.warnings).toEqual([])
     expect(result.code).toMatchInlineSnapshot(`
       "import { definePreview } from '@storybook/react-vite'
-      import addonMsw from 'msw-storybook-addon';
+      import addonMsw from 'msw-storybook-addon'
 
       export default definePreview({
+        parameters: {},
         addons: [addonMsw()],
-        parameters: {}
       })"
     `)
   })
@@ -813,10 +1075,9 @@ describe('transformPreview — CSF Next (definePreview)', () => {
 
       export default definePreview({
         addons: [addonMsw()],
-
-        beforeEach({ msw }) {
+        beforeEach: ({ msw }) => {
           msw.use(http.get('/user', () => HttpResponse.json({})))
-        }
+        },
       })"
     `)
   })

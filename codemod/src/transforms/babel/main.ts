@@ -29,13 +29,58 @@ export function transformMain(source: string): string | null {
   }
 
   // The parser resolves plain objects, `defineMain({...})`-wrapped configs
-  // and variable-declared default exports alike.
-  if (!parsed._exportsObject) return null
+  // and variable-declared default exports alike. A config of named exports
+  // is left alone; another default export, such as `makeConfig()`, is
+  // reported.
+  const config = parsed._exportsObject
+  if (!config) {
+    const hasDefaultExport = parsed._ast.program.body.some((stmt) =>
+      t.isExportDefaultDeclaration(stmt)
+    )
+    if (hasDefaultExport) throw cannotAdd('the config is not an object')
+    return null
+  }
 
   const addonsNode = parsed.getFieldNode(['addons'])
+  const ownAddons = config.properties.find(
+    (prop) =>
+      (t.isObjectProperty(prop) || t.isObjectMethod(prop)) &&
+      keyName(prop) === 'addons'
+  )
+  const spreads = config.properties.filter((prop) => t.isSpreadElement(prop))
 
   if (!addonsNode) {
-    parsed.setFieldValue(['addons'], [ADDON_PACKAGE])
+    // `addons` is a method, or a name that cannot be read: refuse rather
+    // than guess.
+    if (ownAddons) return null
+    if (spreads.length === 0) {
+      parsed.setFieldValue(['addons'], [ADDON_PACKAGE])
+      return printConfig(parsed).code
+    }
+    // An `addons` written next to a spread replaces the one of the spread,
+    // so those are carried forward: `[...(shared.addons ?? []), 'msw-…']`.
+    const [spread] = spreads
+    if (spreads.length > 1 || !isName(spread.argument)) {
+      throw cannotAdd('a spread could hold `addons`')
+    }
+    config.properties.push(
+      t.objectProperty(
+        t.identifier('addons'),
+        t.arrayExpression([
+          t.spreadElement(
+            t.logicalExpression(
+              '??',
+              t.memberExpression(
+                t.cloneNode(spread.argument),
+                t.identifier('addons')
+              ),
+              t.arrayExpression([])
+            )
+          ),
+          parsed.valueToNode(ADDON_PACKAGE) as t.Expression
+        ])
+      )
+    )
     return printConfig(parsed).code
   }
 
@@ -47,6 +92,16 @@ export function transformMain(source: string): string | null {
 
   if (alreadyHasAddon(addonsNode)) {
     return null
+  }
+
+  // A spread after `addons` could replace it.
+  if (
+    ownAddons &&
+    config.properties
+      .slice(config.properties.indexOf(ownAddons) + 1)
+      .some((prop) => t.isSpreadElement(prop))
+  ) {
+    throw cannotAdd('a spread after `addons` could replace it')
   }
 
   // Follow the project's convention: pnpm setups commonly wrap addon
@@ -65,6 +120,20 @@ export function transformMain(source: string): string | null {
     parsed.appendValueToArray(['addons'], ADDON_PACKAGE)
   }
   return printConfig(parsed).code
+}
+
+function cannotAdd(reason: string): Error {
+  return new Error(
+    `Could not add '${ADDON_PACKAGE}' to \`addons\` (${reason}); add it yourself.`
+  )
+}
+
+/** `shared` or `shared.config`: a name that can be read twice. */
+function isName(node: t.Node): node is t.Identifier | t.MemberExpression {
+  return (
+    t.isIdentifier(node) ||
+    (t.isMemberExpression(node) && !node.computed && isName(node.object))
+  )
 }
 
 /** Unwrap an `addons` array entry to the addon package name it refers to.
@@ -110,15 +179,21 @@ function detectWrapperName(arr: t.ArrayExpression): string | null {
   return null
 }
 
+function keyName(prop: t.ObjectProperty | t.ObjectMethod): string | null {
+  const { key } = prop
+  return (
+    (t.isIdentifier(key) && key.name) ||
+    (t.isStringLiteral(key) && key.value) ||
+    null
+  )
+}
+
 function findProperty(
   obj: t.ObjectExpression,
   name: string
 ): t.ObjectProperty | undefined {
-  for (const prop of obj.properties) {
-    if (!t.isObjectProperty(prop)) continue
-    const key = prop.key
-    if (t.isIdentifier(key) && key.name === name) return prop
-    if (t.isStringLiteral(key) && key.value === name) return prop
-  }
-  return undefined
+  return obj.properties.find(
+    (prop): prop is t.ObjectProperty =>
+      t.isObjectProperty(prop) && keyName(prop) === name
+  )
 }

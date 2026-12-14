@@ -50,14 +50,7 @@ export function transformStory(source: string): StoryTransformResult {
 
   let changed = false
 
-  // CSF3: meta export + each story export are object literals — walk them.
-  for (const [name, decl] of Object.entries(parsed._storyExports)) {
-    const obj = getStoryObject(decl)
-    if (!obj) continue
-    const result = migrateMswOnObject(obj, name)
-    if (result === 'changed') changed = true
-    else if (result !== 'noop') skipped.push({ story: name, reason: result })
-  }
+  // CSF3: the meta export and each story export are object literals.
   // CSF3 metas are default-exported (`_metaPath`); CSF factory metas are
   // plain variables (`const meta = preview.meta({...})`) tracked only by
   // name in `_metaVariableName`.
@@ -66,13 +59,28 @@ export function transformStory(source: string): StoryTransformResult {
     (parsed._metaVariableName
       ? findVariableDeclarator(parsed, parsed._metaVariableName)
       : undefined)
-  if (metaNode) {
-    const meta = resolveStoryObject(parsed, metaNode)
-    if (meta) {
-      const result = migrateMswOnObject(meta, 'meta')
-      if (result === 'changed') changed = true
-      else if (result !== 'noop') skipped.push({ story: 'meta', reason: result })
+  const meta = metaNode && resolveStoryObject(parsed, metaNode)
+  const stories = Object.entries(parsed._storyExports).flatMap(
+    ([name, decl]) => {
+      const obj = getStoryObject(decl)
+      return obj ? [{ name, obj }] : []
     }
+  )
+  // The objects that are migrated: the stories and the meta.
+  const own = new Set([...stories.map(({ obj }) => obj), meta])
+
+  // From the last story to the first. A story can only spread one declared
+  // above it, as in `{ ...Default, parameters: { msw } }`, so it is migrated
+  // before `Default` gets a `beforeEach` that it would seem to inherit.
+  for (const { name, obj } of [...stories].reverse()) {
+    const result = migrateMswOnObject(parsed, obj, own)
+    if (result === 'changed') changed = true
+    else if (result !== 'noop') skipped.unshift({ story: name, reason: result })
+  }
+  if (meta) {
+    const result = migrateMswOnObject(parsed, meta, own)
+    if (result === 'changed') changed = true
+    else if (result !== 'noop') skipped.unshift({ story: 'meta', reason: result })
   }
 
   // CSF2: `Story.parameters = { msw: ... }` annotation statements at the
@@ -104,7 +112,10 @@ export function transformStory(source: string): StoryTransformResult {
     else if (result !== 'noop') skipped.push({ story: storyName, reason: result })
   }
 
-  if (!changed) {
+  // All or nothing. The addon applies a `parameters.msw` that is left
+  // behind before every `beforeEach`, so the handlers a skipped story
+  // inherits from a migrated meta or story would win over its own.
+  if (!changed || skipped.length > 0) {
     return { code: null, skippedStories: skipped }
   }
   return { code: printCsf(parsed).code, skippedStories: skipped }
@@ -115,15 +126,45 @@ export function transformStory(source: string): StoryTransformResult {
 type MigrationOutcome = 'changed' | 'noop' | SkipReason
 
 function migrateMswOnObject(
+  parsed: CsfFile,
   obj: t.ObjectExpression,
-  storyName: string
+  own: Set<t.Node | undefined>
 ): MigrationOutcome {
+  // The objects of this file that the story spreads give it their
+  // `parameters.msw` and `beforeEach`. One that is not a story or the meta
+  // keeps its `parameters.msw`, as only those are migrated.
+  const spreads = spreadObjects(parsed, obj)
+  if (spreads.some((node) => !own.has(node) && hasMsw(node))) {
+    return 'unrecognized-shape'
+  }
+  const ownBeforeEach = hasAnyProperty(obj, 'beforeEach')
+  const beforeEach =
+    ownBeforeEach ||
+    spreads.some((node) => hasAnyProperty(node, 'beforeEach'))
+
   const parametersProp = findObjectProperty(obj, 'parameters')
-  if (!parametersProp || !t.isObjectExpression(parametersProp.value))
-    return 'noop'
-  const parameters = parametersProp.value
+  const parameters =
+    parametersProp && t.isObjectExpression(parametersProp.value)
+      ? parametersProp.value
+      : undefined
+  if (!parametersProp || !parameters || !hasAnyProperty(parameters, 'msw')) {
+    // The story it spreads gets a `beforeEach`, which the story's own
+    // would replace, or be replaced by.
+    const inherits = spreads.some((node) => hasMsw(node))
+    return ownBeforeEach && inherits ? 'existing-before-each' : 'noop'
+  }
+  // `msw() {}` is not a shape to migrate, but it is one to report.
   const mswProp = findObjectProperty(parameters, 'msw')
-  if (!mswProp) return 'noop'
+  if (!mswProp) return 'unrecognized-shape'
+
+  // A spread after `parameters.msw` could shadow it, so it may not be the
+  // value the story runs with.
+  if (
+    hasSpreadAfter(obj, parametersProp) ||
+    hasSpreadAfter(parameters, mswProp)
+  ) {
+    return 'unrecognized-shape'
+  }
 
   const extracted = extractHandlers(mswProp.value)
   if (!extracted) {
@@ -136,8 +177,9 @@ function migrateMswOnObject(
   // code. `beforeEach` can appear as either a regular property
   // (`beforeEach: () => {}`) or the method shorthand (`beforeEach() {}`);
   // check for both.
-  if (extracted.length > 0 && hasAnyProperty(obj, 'beforeEach'))
-    return 'existing-before-each'
+  // One that a spread of an import could hold cannot be seen, and is
+  // replaced like the `parameters.msw` of that spread was.
+  if (extracted.length > 0 && beforeEach) return 'existing-before-each'
 
   if (extracted.length > 0) {
     const beforeEachProp = buildBeforeEachProperty(extracted)
@@ -148,12 +190,48 @@ function migrateMswOnObject(
   // An empty handler list (`msw: []`) has nothing to carry over — the
   // parameter is simply dropped.
 
-  // Strip `msw` from `parameters`; drop `parameters` itself if empty.
+  // Strip `msw` from `parameters`; drop `parameters` itself if empty. After
+  // a spread it stays, as `parameters: {}`: without it the `parameters` of
+  // the spread would show again.
   parameters.properties = parameters.properties.filter((p) => p !== mswProp)
-  if (parameters.properties.length === 0) {
+  const afterSpread = obj.properties.some((p) => t.isSpreadElement(p))
+  if (parameters.properties.length === 0 && !afterSpread) {
     obj.properties = obj.properties.filter((p) => p !== parametersProp)
   }
   return 'changed'
+}
+
+export function hasSpreadAfter(obj: t.ObjectExpression, prop: t.Node): boolean {
+  return obj.properties
+    .slice(obj.properties.indexOf(prop as t.ObjectProperty) + 1)
+    .some((p) => t.isSpreadElement(p))
+}
+
+/** Whether `parameters.msw` is written in the object. */
+function hasMsw(obj: t.ObjectExpression): boolean {
+  const parameters = findObjectProperty(obj, 'parameters')?.value
+  return t.isObjectExpression(parameters) && hasAnyProperty(parameters, 'msw')
+}
+
+/** The object literals of this file that `obj` spreads, as in
+ *  `{ ...base, parameters }`, and the ones those spread. */
+function spreadObjects(
+  parsed: CsfFile,
+  obj: t.ObjectExpression,
+  seen = new Set<string>()
+): t.ObjectExpression[] {
+  return obj.properties.flatMap((prop) => {
+    if (!t.isSpreadElement(prop) || !t.isIdentifier(prop.argument)) return []
+    const { name } = prop.argument
+    if (seen.has(name)) return []
+    seen.add(name)
+    let node = findVariableDeclarator(parsed, name)?.init
+    if (t.isTSSatisfiesExpression(node) || t.isTSAsExpression(node)) {
+      node = node.expression
+    }
+    if (!t.isObjectExpression(node)) return []
+    return [node, ...spreadObjects(parsed, node, seen)]
+  })
 }
 
 // -------- handler extraction
@@ -217,6 +295,7 @@ function isHandlerLikeExpression(node: t.Node): boolean {
   // identifiers, member expressions, conditionals, etc. Reject literal
   // primitives so we don't migrate something obviously wrong.
   return (
+    !t.isNullLiteral(node) &&
     !t.isStringLiteral(node) &&
     !t.isNumericLiteral(node) &&
     !t.isBooleanLiteral(node)
@@ -405,6 +484,12 @@ function migrateCsf2Annotation(
 
   const mswProp = findObjectProperty(parametersObj, 'msw')
   if (!mswProp) return 'noop'
+
+  // Next to a spread, `msw` may not be the value the story runs with, and
+  // taking it out would let one of the spread show.
+  if (parametersObj.properties.some((p) => t.isSpreadElement(p))) {
+    return 'unrecognized-shape'
+  }
 
   // csf-tools collects every `Foo.<key> = ...` assignment (and the keys of
   // a v1 `Foo.story = {...}` object) into `_storyAnnotations` — the

@@ -32,6 +32,8 @@
  *     - `initialize(...args)` spread arguments.
  *     - `initialize` options to fold, but the existing `mswLoader(...)` /
  *       `addonMsw(...)` already carries a setup function.
+ *     - A spread in the config object, which could hold any of its fields.
+ *     - A `loaders` that is not an array literal.
  *
  * Idempotent: running twice produces the same result and no spurious diff.
  */
@@ -47,13 +49,16 @@ import {
   buildBeforeEachProperty,
   extractHandlers,
   findObjectProperty,
-  hasAnyProperty
+  hasAnyProperty,
+  hasSpreadAfter
 } from './stories'
 
 const ADDON_PACKAGE = 'msw-storybook-addon'
 const CSF3_SUBPATH = 'msw-storybook-addon/csf3'
 const PREVIEW_SUBPATH = 'msw-storybook-addon/preview'
 const MSW_BROWSER = 'msw/browser'
+const SPREAD_WARNING =
+  'The preview config has a spread, which could hold any of its fields; you will need to migrate this file yourself.'
 
 export interface PreviewTransformOptions {
   /** Also migrate preview-level `parameters.msw` to `beforeEach({ msw })`. */
@@ -100,6 +105,21 @@ export function transformPreview(
   source: string,
   options: PreviewTransformOptions = {}
 ): PreviewTransformResult {
+  const config = { spread: false }
+  const result = migratePreview(source, options, config)
+  // A spread could hold any field of the config, so a preview with one is
+  // never edited: a `loaders` added next to it could replace the spread's.
+  if (config.spread && (result.code != null || result.warnings.length > 0)) {
+    return { code: null, warnings: [SPREAD_WARNING], csfNext: result.csfNext }
+  }
+  return result
+}
+
+function migratePreview(
+  source: string,
+  options: PreviewTransformOptions,
+  config: { spread: boolean }
+): PreviewTransformResult {
   const warnings: string[] = []
   let parsed: ConfigFile
   try {
@@ -115,6 +135,8 @@ export function transformPreview(
   // and `const preview = definePreview({}); export default preview`.
   const previewObj = parsed._exportsObject ?? null
   const isFactories = isCsfFactoryPreview(parsed)
+  config.spread =
+    previewObj?.properties.some((p) => t.isSpreadElement(p)) ?? false
 
   // ---- analyze `initialize` usage (before mutating anything) ----
   let fold: InitializeFold | null = null
@@ -235,6 +257,12 @@ export function transformPreview(
     if (loaderResult === 'conflict') {
       warnings.push(
         '`initialize(...)` options could not be folded: the existing `mswLoader(...)` already receives a setup function. You will need to merge them yourself.'
+      )
+      return { code: null, warnings, csfNext: false }
+    }
+    if (loaderResult === 'not-array') {
+      warnings.push(
+        '`loaders` is not an array literal; you will need to add `mswLoader()` to it yourself.'
       )
       return { code: null, warnings, csfNext: false }
     }
@@ -622,7 +650,7 @@ function buildSetupFunction(fold: InitializeFold): t.ArrowFunctionExpression {
 
 // -------- CSF 3.0: ensure `loaders: [mswLoader(...)]`
 
-type LoaderOutcome = 'changed' | 'unchanged' | 'conflict'
+type LoaderOutcome = 'changed' | 'unchanged' | 'conflict' | 'not-array'
 
 function ensureLoaderCall(
   previewObj: t.ObjectExpression,
@@ -636,6 +664,8 @@ function ensureLoaderCall(
   const loadersProp = findObjectProperty(previewObj, 'loaders')
 
   if (!loadersProp) {
+    // A `loaders() {}` method has no list to add to.
+    if (hasAnyProperty(previewObj, 'loaders')) return 'not-array'
     // No loaders at all. Only wire the loader in when the file used the
     // addon (decorator or initialize) — which callers guarantee.
     previewObj.properties.unshift(
@@ -655,7 +685,7 @@ function ensureLoaderCall(
     return 'changed'
   }
 
-  if (!t.isArrayExpression(value)) return 'unchanged'
+  if (!t.isArrayExpression(value)) return 'not-array'
 
   for (let i = 0; i < value.elements.length; i++) {
     const el = value.elements[i]
@@ -771,9 +801,13 @@ function ensureFactoriesAddon(
         }
         if (isCall) {
           ;(el as t.CallExpression).arguments.push(setupFn)
-          removeNamespaceEntry()
-          return 'changed'
+        } else {
+          // A bare `addonMsw` entry becomes the call that takes the setup.
+          addonsArray.elements[addonsArray.elements.indexOf(el)] =
+            t.callExpression(t.identifier(localName), [setupFn])
         }
+        removeNamespaceEntry()
+        return 'changed'
       }
       // Registered and nothing to fold — done, but a leftover injected
       // namespace entry still gets cleaned up.
@@ -903,7 +937,10 @@ function migratePreviewParameters(
   const mswProp = findObjectProperty(parameters, 'msw')
   if (!mswProp) return false
 
-  const handlers = extractHandlers(mswProp.value)
+  // A spread after `msw` could shadow it, so it is not a shape to migrate.
+  const handlers = hasSpreadAfter(parameters, mswProp)
+    ? null
+    : extractHandlers(mswProp.value)
   if (!handlers) {
     warnings.push(
       'Preview-level `parameters.msw` has a shape the codemod does not recognize; you will need to migrate it to `beforeEach({ msw })` yourself.'
