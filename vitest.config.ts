@@ -5,6 +5,12 @@ export default defineConfig({
     projects: [
       {
         test: {
+          name: 'unit',
+          include: ['src/**/*.test.ts']
+        }
+      },
+      {
+        test: {
           name: 'factory',
           typecheck: {
             enabled: true,

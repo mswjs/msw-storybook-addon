@@ -6,7 +6,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "esModuleInterop": true,
-    "lib": ["ES2024"],
+    "lib": ["ES2024", "DOM"],
     "verbatimModuleSyntax": true
   }
 }

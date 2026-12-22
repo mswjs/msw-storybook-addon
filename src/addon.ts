@@ -1,8 +1,19 @@
 import { isCommonAssetRequest } from 'msw'
 import type { ProjectAnnotations, Renderer } from 'storybook/internal/types'
+import { getBasePath } from './base-path'
 import type { MswApi } from './types'
 
-export type SetupFunction = () => MswApi | Promise<MswApi>
+export interface SetupOptions {
+  /**
+   * URL path prefix Storybook is served from, normalized to start and end with `/`.
+   * Prefix the worker script URL with it when Storybook isn't served from the root.
+   */
+  basePath: string
+}
+
+export type SetupFunction = (
+  options: SetupOptions
+) => MswApi | Promise<MswApi>
 
 function isCommonStorybookRequest(request: Request) {
   return /\.eot$|\.mdx$|sb-common-assets|__webpack_hmr|iframe.html|sb-vite|@vite|@react-refresh|\/virtual:|\.stories\./.test(
@@ -10,12 +21,16 @@ function isCommonStorybookRequest(request: Request) {
   )
 }
 
-export const defaultSetup: SetupFunction = async () => {
+export const defaultSetup: SetupFunction = async ({ basePath }) => {
   const { setupWorker } = await import('msw/browser')
   const worker = setupWorker()
 
   await worker.start({
     quiet: true,
+    serviceWorker: {
+      url: new URL('mockServiceWorker.js', new URL(basePath, location.origin))
+        .pathname
+    },
     onUnhandledRequest(request, print) {
       if (isCommonAssetRequest(request) || isCommonStorybookRequest(request)) {
         return
@@ -44,7 +59,7 @@ export function createPreviewAnnotations(
       }
 
       if (mswInstance == null) {
-        mswInstance = await setup()
+        mswInstance = await setup({ basePath: getBasePath() })
       }
 
       context.msw = mswInstance
