@@ -6,7 +6,8 @@ export default defineConfig([
       './src/index.ts',
       './src/preview.ts',
       './src/types.ts',
-      './src/csf3.ts'
+      './src/csf3.ts',
+      './src/preset.ts'
     ],
     outDir: './build',
     format: ['esm'],

@@ -122,6 +122,32 @@ export default definePreview({
 
 > Handlers passed to `setupWorker()` act as initial handlers and survive the automatic handler reset between stories.
 
+#### Serving Storybook from a sub-path
+
+When Storybook is mounted somewhere other than the root path (e.g. at `/__storybook/` by `@storybook/vite-plugin`), the worker script is served under that prefix too. The addon reads Storybook's `basePath` and registers the worker from `${basePath}mockServiceWorker.js` automatically. This requires the addon to be listed in `.storybook/main.ts`:
+
+```ts
+// .storybook/main.ts
+export default {
+  addons: ['msw-storybook-addon'],
+}
+```
+
+A custom setup function receives the same `basePath`, so it can point `worker.start()` at the right URL:
+
+```ts
+addonMsw(async ({ basePath }) => {
+  const worker = setupWorker()
+  await worker.start({
+    serviceWorker: {
+      url: new URL('mockServiceWorker.js', new URL(basePath, location.origin))
+        .pathname
+    }
+  })
+  return worker
+})
+```
+
 ### Provide handlers
 
 If you have correctly installed and configured this addon, it will extend your story context with the `msw` property. Use that reference to control API mocking in your stories, e.g. by adding request handler overrides via `msw.use()`.

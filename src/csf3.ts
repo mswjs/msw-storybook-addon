@@ -1,7 +1,10 @@
 import type { LoaderFunction, Renderer } from 'storybook/internal/types'
 import type { AnyHandler } from 'msw'
 import { defaultSetup, type SetupFunction } from './addon'
+import { getBasePath } from './base-path'
 import type { MswApi } from './types'
+
+export { type SetupFunction, type SetupOptions } from './addon'
 
 export type MswParameter =
   | Array<AnyHandler>
@@ -80,7 +83,9 @@ export function mswLoader(
       printDeprecationWarning()
     }
 
-    const worker = await (mswInstancePromise ??= Promise.resolve(setup()))
+    const worker = await (mswInstancePromise ??= Promise.resolve(
+      setup({ basePath: getBasePath() })
+    ))
     context.msw = worker
 
     worker.resetHandlers()
