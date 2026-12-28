@@ -53,6 +53,7 @@ If you are using the [CSF Next](https://storybook.js.org/docs/api/csf/csf-next) 
 
 ```ts
 // .storybook/preview.ts
+import { definePreview } from '@storybook/react-vite'
 import addonMsw from 'msw-storybook-addon'
 
 export default definePreview({
@@ -106,6 +107,7 @@ In CSF Next, pass it to `addonMsw`:
 
 ```ts
 // .storybook/preview.ts
+import { definePreview } from '@storybook/react-vite'
 import { setupWorker } from 'msw/browser'
 import addonMsw from 'msw-storybook-addon'
 
